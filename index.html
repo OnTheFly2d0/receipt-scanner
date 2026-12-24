@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://telegram.org 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<meta name="robots" content="noindex">
+<title>Сканер чеков</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body { font: 17px/1.4 system-ui, sans-serif; margin: 0; padding: 20px;
+  background: var(--tg-theme-bg-color, #fff); color: var(--tg-theme-text-color, #111); }
+button { width: 100%; padding: 16px; font: inherit; border: 0; border-radius: 12px;
+  background: var(--tg-theme-button-color, #2678b6); color: var(--tg-theme-button-text-color, #fff); }
+</style>
+</head>
+<body>
+<p id="status">Открываю сканер…</p>
+<button id="scan">Сканировать чек</button>
+<script>
+const app = window.Telegram && window.Telegram.WebApp;
+const status = document.getElementById('status');
+const RECEIPT = 'https://suf.purs.gov.rs/';
+let link = null;
+
+function say(text) { status.textContent = text; }
+
+function send() {
+  try {
+    app.sendData(link);
+    say('Ссылка отправлена боту.');
+  } catch (error) {
+    say(`Ссылка прочитана, но не отправлена: ${error.message}`);
+  }
+}
+
+function scan() {
+  if (!app || !app.isVersionAtLeast('6.4')) {
+    say('Сканер здесь недоступен. Пришли боту фото или ссылку чека.');
+    return;
+  }
+  link = null;
+  say('Наведи камеру на QR чека.');
+  try {
+    app.showScanQrPopup({ text: 'Расправь чек и наведи на QR' }, (text) => {
+      if (link) return true;
+      if (!text || !text.startsWith(RECEIPT)) return false;
+      link = text;
+      say('Прочитано, отправляю боту…');
+      setTimeout(send, 300);
+      return true;
+    });
+  } catch (error) {
+    say(`Сканер не открылся: ${error.message}`);
+  }
+}
+
+document.getElementById('scan').addEventListener('click', scan);
+if (app) {
+  app.ready();
+  app.onEvent('scanQrPopupClosed', () => {
+    if (!link) say('Чек не прочитан. Попробуй ещё раз или пришли боту фото или ссылку.');
+  });
+}
+scan();
+</script>
+</body>
+</html>
