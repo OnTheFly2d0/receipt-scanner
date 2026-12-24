@@ -1,68 +1,116 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://telegram.org 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
-<meta name="robots" content="noindex">
-<title>Сканер чеков</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<style>
-body { font: 17px/1.4 system-ui, sans-serif; margin: 0; padding: 20px;
-  background: var(--tg-theme-bg-color, #fff); color: var(--tg-theme-text-color, #111); }
-button { width: 100%; padding: 16px; font: inherit; border: 0; border-radius: 12px;
-  background: var(--tg-theme-button-color, #2678b6); color: var(--tg-theme-button-text-color, #fff); }
-</style>
-</head>
-<body>
-<p id="status">Открываю сканер…</p>
-<button id="scan">Сканировать чек</button>
-<script>
-const app = window.Telegram && window.Telegram.WebApp;
-const status = document.getElementById('status');
-const RECEIPT = 'https://suf.purs.gov.rs/';
-let link = null;
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src https://telegram.org 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Сканер чеков</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        overflow-wrap: break-word;
+        background: var(--tg-theme-bg-color, #fff);
+        color: var(--tg-theme-text-color, #111);
+      }
+      button {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 48px;
+        border: 0;
+        border-radius: 8px;
+        font: inherit;
+        background: var(--tg-theme-button-color, #2678b6);
+        color: var(--tg-theme-button-text-color, #fff);
+      }
+      button:focus-visible {
+        outline: 3px solid var(--tg-theme-text-color, #111);
+        outline-offset: 2px;
+      }
+      button:active {
+        opacity: 0.8;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="scanner">
+      <p id="status" role="status"></p>
+      <button id="scan" type="button">Сканировать чек</button>
+      <p>Можно и без сканера: пришлите боту фото чека или ссылку из него.</p>
+      <p>Сканер не открывается — закройте страницу и нажмите кнопку в чате ещё раз</p>
+    </main>
+    <main id="unsupported" hidden>
+      <p>
+        Здесь сканера нет. Откройте чат с ботом на телефоне или пришлите боту фото чека или ссылку
+        из него.
+      </p>
+    </main>
 
-function say(text) { status.textContent = text; }
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>
+      const HINT = 'Расправьте чек и наведите на QR'
+      // Со «/» на конце: без неё подошёл бы и чужой домен вида suf.purs.gov.rs.example.com.
+      const PORTAL = 'https://suf.purs.gov.rs/'
+      const RETRY =
+        'Чек не отправлен. Попробуйте ещё раз или пришлите боту фото чека или ссылку из него.'
 
-function send() {
-  try {
-    app.sendData(link);
-    say('Ссылка отправлена боту.');
-  } catch (error) {
-    say(`Ссылка прочитана, но не отправлена: ${error.message}`);
-  }
-}
+      const tg = window.Telegram?.WebApp
+      const button = document.getElementById('scan')
+      const status = document.getElementById('status')
 
-function scan() {
-  if (!app || !app.isVersionAtLeast('6.4')) {
-    say('Сканер здесь недоступен. Пришли боту фото или ссылку чека.');
-    return;
-  }
-  link = null;
-  say('Наведи камеру на QR чека.');
-  try {
-    app.showScanQrPopup({ text: 'Расправь чек и наведи на QR' }, (text) => {
-      if (link) return true;
-      if (!text || !text.startsWith(RECEIPT)) return false;
-      link = text;
-      say('Прочитано, отправляю боту…');
-      setTimeout(send, 300);
-      return true;
-    });
-  } catch (error) {
-    say(`Сканер не открылся: ${error.message}`);
-  }
-}
+      let link = null
 
-document.getElementById('scan').addEventListener('click', scan);
-if (app) {
-  app.ready();
-  app.onEvent('scanQrPopupClosed', () => {
-    if (!link) say('Чек не прочитан. Попробуй ещё раз или пришли боту фото или ссылку.');
-  });
-}
-scan();
-</script>
-</body>
+      function send() {
+        try {
+          tg.sendData(link)
+        } catch {
+          link = null
+          status.textContent = RETRY
+        }
+      }
+
+      function onCode(text) {
+        if (link) return true
+        if (!text?.startsWith(PORTAL)) return false
+        link = text
+        // sendData закрывает страницу: сканер должен закрыться раньше, иначе камера останется открытой.
+        setTimeout(send, 300)
+        return true
+      }
+
+      function scan() {
+        if (link) return
+        status.textContent = ''
+        try {
+          tg.showScanQrPopup({ text: HINT }, onCode)
+        } catch {
+          status.textContent = RETRY
+        }
+      }
+
+      // Telegram на компьютере и в браузере показывает своё окно и событий странице не шлёт.
+      const onPhone = ['android', 'android_x', 'ios'].includes(tg?.platform)
+
+      tg?.ready()
+      // Сканер есть с 6.4, но о его закрытии Telegram сообщает только с 7.7.
+      if (onPhone && tg.isVersionAtLeast('7.7')) {
+        button.addEventListener('click', scan)
+        // Событие приходит и после удачного чтения: тогда предлагать повтор не нужно.
+        tg.onEvent('scanQrPopupClosed', () => {
+          if (!link) status.textContent = RETRY
+        })
+        scan()
+      } else {
+        document.getElementById('scanner').hidden = true
+        document.getElementById('unsupported').hidden = false
+      }
+    </script>
+  </body>
 </html>
