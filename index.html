@@ -55,6 +55,9 @@
 
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <script>
+      // Скрипт Telegram пишет прочитанный код в консоль, а ссылка чека не должна в неё попадать.
+      console.log = console.error = () => {}
+
       const HINT = 'Расправьте чек и наведите на QR'
       // Со «/» на конце: без неё подошёл бы и чужой домен вида suf.purs.gov.rs.example.com.
       const PORTAL = 'https://suf.purs.gov.rs/'
